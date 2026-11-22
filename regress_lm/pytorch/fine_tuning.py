@@ -108,7 +108,7 @@ class PyTorchFineTuner(core.FineTuner):
       ema_decay: float | None = None,
       ema_warmup: float = 1.0,
       # LoRA-specific args.
-      use_lora: bool = False,
+      use_lora: bool = True,
       lora_r: int = 8,
       lora_alpha: int = 16,
       lora_dropout: float = 0.0,
