@@ -14,7 +14,7 @@
 
 """Custom Pytorch optimizers."""
 
-from typing import Callable
+from collections.abc import Callable, Sequence
 
 from torch import nn
 from torch import optim
@@ -66,35 +66,41 @@ class HybridOptimizer(optim.Optimizer):
     self.optimizer_2.load_state_dict(sd["optimizer_2"])
 
 
-_NON_MUON_NAMES = [
+DEFAULT_NON_MUON_NAMES = (
     "embed",  # Catches encoder.embedding and embed_tokens
     "tgt_tok_emb",  # Catches self.tgt_tok_emb (not matched by "embed")
     "shared",  # Standard for tied weights
     "generator",  # Catches self.generator (MLP to decoder vocab)
     "lm_head",  # Safety for T5Gemma/Transformers backends
     "output",  # Safety for various encoder types
-]
+)
 
 
 def muon_adamw(
-    params: NamedParameters, lr: float = 1e-4, weight_decay: float = 1e-4
+    params: NamedParameters,
+    lr: float = 1e-4,
+    weight_decay: float = 1e-4,
+    non_muon_names: Sequence[str] = DEFAULT_NON_MUON_NAMES,
 ):
   """Returns a hybrid optimizer with Muon and AdamW."""
+  excluded = tuple(s.lower() for s in non_muon_names)
   muon_params, adamw_no_decay = [], []
 
   for name, p in params:
-    if p.ndim == 2 and not any(s in name.lower() for s in _NON_MUON_NAMES):
+    if p.ndim == 2 and not any(s in name.lower() for s in excluded):
       muon_params.append(p)
     else:
       # Biases, LayerNorm scales, embeddings, and output heads (even if 2D)
       # are never weight-decayed to avoid logit shrinkage and embedding decay.
       adamw_no_decay.append(p)
 
+  adamw_opt = optim.AdamW(adamw_no_decay, lr=lr, weight_decay=0.0)
+  if not muon_params:
+    return adamw_opt
   muon_opt = optim.Muon(
       muon_params,
       lr=lr,
       weight_decay=weight_decay,
       adjust_lr_fn="match_rms_adamw",
   )
-  adamw_opt = optim.AdamW(adamw_no_decay, lr=lr, weight_decay=0.0)
   return HybridOptimizer(muon_opt, adamw_opt)
