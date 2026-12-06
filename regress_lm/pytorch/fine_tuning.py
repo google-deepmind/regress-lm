@@ -155,8 +155,13 @@ class PyTorchFineTuner(core.FineTuner):
     self.ema_decay = ema_decay
     self.ema_warmup = ema_warmup
     self._ema = ema_lib.ParameterEMA(self.model, None)  # Replaced per run.
+    self._orig_requires_grad: dict[str, bool] = {}
+    self._lora_merged = False
 
     if use_lora:
+      self._orig_requires_grad = {
+          name: p.requires_grad for name, p in self.model.named_parameters()
+      }
       if not isinstance(target_modules, str):
         target_modules = list(target_modules)
       self.lora_config = peft.LoraConfig(
@@ -192,7 +197,12 @@ class PyTorchFineTuner(core.FineTuner):
       seed: Random seed for data shuffling.
       epoch_end_callback: Optional callback called after each validation check
         with an `EpochState` snapshot. Useful for checkpointing or logging.
+
+    Raises:
+      RuntimeError: If called again after LoRA weights were merged and unloaded.
     """
+    if self._lora_merged:
+      raise RuntimeError("LoRA weights were already merged.")
     validation_examples = validation_examples or examples
 
     g = torch.Generator()
@@ -267,6 +277,10 @@ class PyTorchFineTuner(core.FineTuner):
 
     if self.lora_wrapper:
       self.lora_wrapper.merge_and_unload()
+      self.lora_wrapper = None
+      self._lora_merged = True
+      for name, p in self.model.named_parameters():
+        p.requires_grad_(self._orig_requires_grad.get(name, p.requires_grad))
 
   def _run_training_epoch(
       self,
