@@ -82,6 +82,14 @@ class MuonAdamWTest(absltest.TestCase):
         },
     )
 
+    opt_custom = optimizers.muon_adamw(
+        named_params,
+        non_muon_names=(*optimizers.DEFAULT_NON_MUON_NAMES, "q_proj"),
+    )
+    muon_custom = _param_names(opt_custom.optimizer_1, names)
+    self.assertTrue(all("q_proj" not in n for n in muon_custom))
+    self.assertEqual(len(muon) - len(muon_custom), 3)
+
 
 if __name__ == "__main__":
   absltest.main()
