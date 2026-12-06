@@ -300,6 +300,8 @@ class ModelTest(parameterized.TestCase):
 
   def test_lora_fine_tuning(self):
     state_before = copy.deepcopy(self.model.state_dict())
+    self.model.encoder_decoder.encoder.norm.weight.requires_grad_(False)
+    orig = {n: p.requires_grad for n, p in self.model.named_parameters()}
     # Adafactor is too conservative when using LoRA, use AdamW instead.
     lora_fine_tuner = fine_tuning.PyTorchFineTuner(
         model=self.model,
@@ -338,6 +340,11 @@ class ModelTest(parameterized.TestCase):
 
     emb_key = 'encoder_decoder.tgt_tok_emb.weight'
     self.assertTrue(torch.equal(state_before[emb_key], state_after[emb_key]))
+    self.assertEqual(
+        {n: p.requires_grad for n, p in self.model.named_parameters()}, orig
+    )
+    with self.assertRaisesRegex(RuntimeError, 'already merged'):
+      lora_fine_tuner.fine_tune(raw_examples)
 
 
 if __name__ == '__main__':
