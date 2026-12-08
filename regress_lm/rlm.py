@@ -117,6 +117,7 @@ class RegressLM:
             "model_name": model_name,
             "random_init": random_init,
             "freeze_weights": freeze_encoder,
+            "attn_implementation": kwargs.get("attn_implementation"),
             "all_global_attn": kwargs.get("all_global_attn", False),
             "dropout": kwargs.get("dropout", 0.0),
             "use_grad_ckpt": kwargs.get("use_grad_ckpt", False),

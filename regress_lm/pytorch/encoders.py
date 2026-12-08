@@ -572,6 +572,16 @@ class PerformerEncoder(BaseEncoder):
     return self.d_model
 
 
+def _get_t5gemma_attn(model_name: str, attn: str | None) -> str:
+  """Resolves T5Gemma attention backend (huggingface/transformers#49811)."""
+  if not attn:
+    v1_attn = "flex_attention" if torch.cuda.is_available() else "eager"
+    attn = "sdpa" if "t5gemma-2-" in model_name else v1_attn
+
+  logging.info("T5Gemma attn_implementation: %s", attn)
+  return attn
+
+
 class T5GemmaEncoder(BaseEncoder):
   """Wrapper around a Hugging Face T5Gemma / T5Gemma2 encoder."""
 
@@ -581,7 +591,7 @@ class T5GemmaEncoder(BaseEncoder):
       model_name: str,
       random_init: bool = False,
       freeze_weights: bool = False,
-      attn_implementation: str = "sdpa",  # Flash causes issues ATM.
+      attn_implementation: str | None = None,
       all_global_attn: bool = False,  # Turn on for short sequences.
       dropout: float = 0.0,  # Only affects FFN.
       use_grad_ckpt: bool = False,
@@ -597,6 +607,7 @@ class T5GemmaEncoder(BaseEncoder):
         if "t5gemma-2-" in model_name
         else transformers.T5GemmaForConditionalGeneration
     )
+    attn_implementation = _get_t5gemma_attn(model_name, attn_implementation)
 
     config = AutoConfig.from_pretrained(model_name)
     config.dropout_rate = dropout  # FFN + residual (residual removed below).
@@ -625,6 +636,7 @@ class T5GemmaEncoder(BaseEncoder):
     else:  # Random initialization.
       config.vocab_size = vocab_size
       model = T5GemmaForConditionalGeneration(config)
+      model.set_attn_implementation(attn_implementation)
 
     # `from_pretrained` leaves T5Gemma2's nested text model in its checkpoint
     # dtype (bf16), where small optimizer updates round away. Keep all weights
